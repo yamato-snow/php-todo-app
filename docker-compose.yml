@@ -1,0 +1,84 @@
+# Docker Compose設定ファイル - PHP + MySQL + phpMyAdmin開発環境
+# 使い方: docker-compose up -d で起動、docker-compose down で停止
+
+services:
+  # ========================================
+  # Webサーバー（PHP + Apache）
+  # ========================================
+  web:
+    build: .                          # カレントディレクトリのDockerfileを使用してビルド
+    container_name: php-apache        # コンテナ名（docker psで表示される名前）
+    ports:
+      - "8080:80"                     # ホストの8080番ポートをコンテナの80番に接続
+                                      # → http://localhost:8080 でアクセス可能
+    volumes:
+      - ./www:/var/www/html           # wwwフォルダをApacheのドキュメントルートにマウント
+                                      # → ./www/index.php が http://localhost:8080/index.php になる
+      - .:/var/www/project            # プロジェクト全体をマウント（設定ファイル等へのアクセス用）
+    working_dir: /var/www/project     # コンテナ内でコマンド実行時の作業ディレクトリ
+    networks:
+      - app-network                   # 他のコンテナと通信するためのネットワーク
+    depends_on:
+      - mysql                         # MySQLが起動してからこのコンテナを起動する
+                                      # （ただし、MySQLの準備完了は待たない）
+
+  # ========================================
+  # データベース（MySQL 8.0）
+  # ========================================
+  mysql:
+    image: mysql:8.0                  # Docker HubからMySQL 8.0の公式イメージを取得
+    container_name: mysql             # コンテナ名
+    ports:
+      - "3306:3306"                   # MySQLの標準ポート
+                                      # → ホストから localhost:3306 で接続可能
+    environment:
+      # データベースの初期設定（初回起動時のみ有効）
+      MYSQL_ROOT_PASSWORD: root_password  # rootユーザーのパスワード
+      MYSQL_DATABASE: mydb                # 自動作成されるデータベース名
+      MYSQL_USER: dbuser                  # 自動作成される一般ユーザー名
+      MYSQL_PASSWORD: dbpass              # 一般ユーザーのパスワード
+                                          # → PHPからはこのユーザーで接続推奨
+    volumes:
+      - ./mysql-data:/var/lib/mysql       # データベースの実体を保存（永続化）
+                                          # → コンテナを削除してもデータが残る
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+                                          # 初回起動時に自動実行されるSQLファイル
+                                          # → テーブル作成などの初期化処理を記述
+    networks:
+      - app-network                   # webコンテナと通信するためのネットワーク
+    command: 
+      # MySQL起動時のオプション設定
+      - --default-authentication-plugin=mysql_native_password
+                                      # 古い認証方式を使用（PHP 7.4以前との互換性のため）
+      - --character-set-server=utf8mb4
+                                      # 文字コードをutf8mb4に設定（日本語・絵文字対応）
+      - --collation-server=utf8mb4_unicode_ci
+                                      # 文字の照合順序（大文字小文字を区別しない比較）
+
+  # ========================================
+  # phpMyAdmin（データベース管理ツール）
+  # ========================================
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin      # phpMyAdminの公式イメージ
+    platform: linux/amd64             # M1/M2 Macでも動作するようにプラットフォームを指定
+    container_name: phpmyadmin        # コンテナ名
+    ports:
+      - "8081:80"                     # ホストの8081番ポートに接続
+                                      # → http://localhost:8081 でphpMyAdminにアクセス
+    environment:
+      PMA_HOST: mysql                 # 接続先のMySQLコンテナ名
+      PMA_PORT: 3306                  # MySQLのポート番号
+      MYSQL_ROOT_PASSWORD: root_password  # rootパスワード（自動ログイン用）
+      PMA_CHARSET: utf8mb4            # 文字コード設定
+    depends_on:
+      - mysql                         # MySQLが起動してからphpMyAdminを起動
+    networks:
+      - app-network                   # MySQLと通信するためのネットワーク
+
+# ========================================
+# ネットワーク設定
+# ========================================
+networks:
+  app-network:
+    driver: bridge                    # ブリッジネットワーク（コンテナ間通信用）
+                                      # → web、mysql、phpmyadminが相互に通信可能
