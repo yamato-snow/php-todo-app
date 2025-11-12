@@ -38,9 +38,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     $title = $_POST['title'] ?? '';
     $status = isset($_POST['status']) ? (int)$_POST['status'] : 0;
+    // 優先度の取得（空文字列の場合はnull、それ以外は整数に変換）
+    $priority = null;
+    if (isset($_POST['priority']) && $_POST['priority'] !== '') {
+        $priority = (int)$_POST['priority'];
+        // 0, 1, 2以外の値は無効
+        if (!in_array($priority, [0, 1, 2], true)) {
+            $priority = null;
+        }
+    }
+    $dueDate = isset($_POST['due_date']) && trim($_POST['due_date']) !== '' ? trim($_POST['due_date']) : null;
+    $category = isset($_POST['category']) && trim($_POST['category']) !== '' ? trim($_POST['category']) : null;
     
     // バリデーションと更新処理
-    $result = $controller->update($id, $title, $status);
+    $result = $controller->update($id, $title, $status, $priority, $dueDate, $category);
     
     if ($result['success']) {
         $success = true;
@@ -62,6 +73,23 @@ $csrf_token = $_SESSION['csrf_token'];
 // フォーム用の変数
 $title = $todo['title'] ?? '';
 $status = $todo['status'] ?? 0;
+$priority = isset($todo['priority']) ? (int)$todo['priority'] : 1;
+$dueDate = $todo['due_date'] ?? '';
+$category = $todo['category'] ?? '';
+
+// POST送信時はPOSTデータを優先（エラー時の入力値保持）
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$success) {
+    $title = $_POST['title'] ?? $title;
+    $status = isset($_POST['status']) ? (int)$_POST['status'] : $status;
+    if (isset($_POST['priority']) && $_POST['priority'] !== '') {
+        $priority = (int)$_POST['priority'];
+        if (!in_array($priority, [0, 1, 2], true)) {
+            $priority = $todo['priority'] ?? 1;
+        }
+    }
+    $dueDate = isset($_POST['due_date']) && trim($_POST['due_date']) !== '' ? trim($_POST['due_date']) : $dueDate;
+    $category = isset($_POST['category']) && trim($_POST['category']) !== '' ? trim($_POST['category']) : $category;
+}
 ?>
 <!DOCTYPE html>
 <html lang="ja">
@@ -181,6 +209,37 @@ $status = $todo['status'] ?? 0;
                     <option value="0" <?php echo $status === 0 ? 'selected' : ''; ?>>未完了</option>
                     <option value="1" <?php echo $status === 1 ? 'selected' : ''; ?>>完了</option>
                 </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="priority">優先度：</label>
+                <select id="priority" name="priority">
+                    <option value="2" <?php echo $priority === 2 ? 'selected' : ''; ?>>高</option>
+                    <option value="1" <?php echo $priority === 1 ? 'selected' : ''; ?>>中</option>
+                    <option value="0" <?php echo $priority === 0 ? 'selected' : ''; ?>>低</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="due_date">期限日：</label>
+                <input 
+                    type="date" 
+                    id="due_date" 
+                    name="due_date" 
+                    value="<?php echo htmlspecialchars($dueDate, ENT_QUOTES, 'UTF-8'); ?>"
+                >
+            </div>
+            
+            <div class="form-group">
+                <label for="category">カテゴリ：</label>
+                <input 
+                    type="text" 
+                    id="category" 
+                    name="category" 
+                    value="<?php echo htmlspecialchars($category, ENT_QUOTES, 'UTF-8'); ?>" 
+                    maxlength="50"
+                    placeholder="カテゴリ名を入力（任意）"
+                >
             </div>
             
             <div class="actions">

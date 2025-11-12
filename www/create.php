@@ -10,6 +10,9 @@ $controller = new TodoController();
 $errors = [];
 $success = false;
 $title = '';
+$priority = null;
+$dueDate = '';
+$category = '';
 
 // POST送信時のみ処理
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -19,9 +22,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     $title = $_POST['title'] ?? '';
+    // 優先度の取得（空文字列の場合はnull、それ以外は整数に変換）
+    $priority = null;
+    if (isset($_POST['priority']) && $_POST['priority'] !== '') {
+        $priority = (int)$_POST['priority'];
+        // 0, 1, 2以外の値は無効
+        if (!in_array($priority, [0, 1, 2], true)) {
+            $priority = null;
+        }
+    }
+    $dueDate = isset($_POST['due_date']) && trim($_POST['due_date']) !== '' ? trim($_POST['due_date']) : null;
+    $category = isset($_POST['category']) && trim($_POST['category']) !== '' ? trim($_POST['category']) : null;
     
     // バリデーションと登録処理
-    $result = $controller->create($title);
+    $result = $controller->create($title, $priority, $dueDate, $category);
     
     if ($result['success']) {
         $success = true;
@@ -29,6 +43,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['csrf_token']);
     } else {
         $errors[] = $result['message'];
+        // エラー時は入力値を保持
+        $title = $_POST['title'] ?? '';
+        $priority = null;
+        if (isset($_POST['priority']) && $_POST['priority'] !== '') {
+            $priority = (int)$_POST['priority'];
+            if (!in_array($priority, [0, 1, 2], true)) {
+                $priority = null;
+            }
+        }
+        $dueDate = $_POST['due_date'] ?? '';
+        $category = $_POST['category'] ?? '';
     }
 }
 
@@ -145,6 +170,38 @@ $csrf_token = $_SESSION['csrf_token'];
                     maxlength="255" 
                     required
                     autofocus
+                >
+            </div>
+            
+            <div class="form-group">
+                <label for="priority">優先度：</label>
+                <select id="priority" name="priority">
+                    <option value="">選択してください</option>
+                    <option value="2" <?php echo $priority === 2 ? 'selected' : ''; ?>>高</option>
+                    <option value="1" <?php echo $priority === 1 ? 'selected' : ''; ?>>中</option>
+                    <option value="0" <?php echo $priority === 0 ? 'selected' : ''; ?>>低</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="due_date">期限日：</label>
+                <input 
+                    type="date" 
+                    id="due_date" 
+                    name="due_date" 
+                    value="<?php echo htmlspecialchars($dueDate, ENT_QUOTES, 'UTF-8'); ?>"
+                >
+            </div>
+            
+            <div class="form-group">
+                <label for="category">カテゴリ：</label>
+                <input 
+                    type="text" 
+                    id="category" 
+                    name="category" 
+                    value="<?php echo htmlspecialchars($category, ENT_QUOTES, 'UTF-8'); ?>" 
+                    maxlength="50"
+                    placeholder="カテゴリ名を入力（任意）"
                 >
             </div>
             
